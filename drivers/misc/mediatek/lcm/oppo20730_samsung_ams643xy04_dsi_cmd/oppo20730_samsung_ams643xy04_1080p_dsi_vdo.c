@@ -162,6 +162,7 @@ static bool aod_out = true;
 
 static bool hbm_en;
 static bool hbm_wait;
+static bool normal_hbm_en;
 
 static unsigned int aod_light_brightness_mode = 0;
 unsigned int delay_uiready = 2;/* yihu.zhao@Multimedia add delay for uiready */
@@ -2082,6 +2083,7 @@ static void lcm_init(void)
 	MDELAY(5);
 	push_table(lcm_initialization_cmd_setting, sizeof(lcm_initialization_cmd_setting) / sizeof(struct LCM_setting_table), 1);
 	hbm_en = false;
+	normal_hbm_en = false;
 	pr_debug("\n");
 }
 
@@ -2090,6 +2092,7 @@ static void lcm_init2(void)
         MDELAY(5);
         push_table(lcm_initialization2_cmd_setting, sizeof(lcm_initialization2_cmd_setting) / sizeof(struct LCM_setting_table), 1);
         hbm_en = false;
+	normal_hbm_en = false;
         pr_debug(">>>\n");
 }
 
@@ -2097,6 +2100,7 @@ static void lcm_suspend(void)
 {
 	push_table(lcm_sleep_in_setting, sizeof(lcm_sleep_in_setting) / sizeof(struct LCM_setting_table), 1);
 	hbm_en = false;
+	normal_hbm_en = false;
 	pr_debug("\n");
 }
 
@@ -2289,8 +2293,10 @@ static void lcm_setbacklight_cmdq(void *handle, unsigned int level)
 			mapped_level = oplus_lcm_dc_backlight(handle, mapped_level, hbm_en);
 		}
 
-		if (!hbm_en) {
+		if (!hbm_en && !normal_hbm_en) {
 			lcm_setbrightness(handle, mapped_level);
+		} else if (normal_hbm_en && !hbm_en) {
+			real_backlight_level = mapped_level;
 		}
 	}
 }
@@ -2309,12 +2315,14 @@ static void lcm_set_hbm_mode(void *handle, unsigned int hbm_level)
 
 	/* hbm_level 1 for no dimming layer need finger HBM 670nit.other for normal HBM 600nit. */
 	if (hbm_level == 1) {
+		normal_hbm_en = false;
 		push_table22(handle, lcm_finger_HBM_on_setting,
 			 sizeof(lcm_finger_HBM_on_setting)/sizeof(lcm_finger_HBM_on_setting[0]), 1);
 		oplus_lcm_dc_backlight(handle, hbm_mode_backlight_level, 1);
 	} else if ((hbm_level == 0) || (hbm_level == 2)) {
 		int level = oplus_lcm_dc_backlight(handle, hbm_mode_backlight_level, 0);
 
+		normal_hbm_en = false;
 		bl_lsb = level / 256;
 		bl_msb = level % 256;
 
@@ -2322,7 +2330,9 @@ static void lcm_set_hbm_mode(void *handle, unsigned int hbm_level)
 		lcm_normal_HBM_off_setting[0].para_list[1] = bl_msb;
 		push_table22(handle, lcm_normal_HBM_off_setting,
 			 sizeof(lcm_normal_HBM_off_setting)/sizeof(lcm_normal_HBM_off_setting[0]), 1);
+		real_backlight_level = level;
 	} else {
+		normal_hbm_en = true;
 		oplus_lcm_dc_backlight(handle, hbm_mode_backlight_level, 1);
 		push_table22(handle, lcm_normal_HBM_on_setting,
 			 sizeof(lcm_normal_HBM_on_setting)/sizeof(lcm_normal_HBM_on_setting[0]), 1);
